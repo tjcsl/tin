@@ -691,6 +691,27 @@ class MossResult(models.Model):
         return os.path.join(settings.MEDIA_ROOT, "moss-runs", f"moss-{self.id}")
 
 
+class JPlagResult(models.Model):
+    LANGUAGES = (("java", "Java"), ("python3", "Python"))
+
+    assignment = models.ForeignKey(
+        Assignment, on_delete=models.CASCADE, related_name="jplag_results"
+    )
+    period = models.ForeignKey(Period, on_delete=models.SET_NULL, null=True, blank=True)
+    language = models.CharField(max_length=10, choices=LANGUAGES, default="python3")
+    base_code = models.BinaryField(null=True, blank=True)
+    date = models.DateTimeField(auto_now_add=True)
+    report = models.BinaryField(null=True, blank=True)
+    status = models.CharField(max_length=1024, default="Queued")
+
+    def __str__(self):
+        return f"JPlag result for {self.assignment}"
+
+    @property
+    def extension(self):
+        return "java" if self.language == "java" else "py"
+
+
 def run_action(command: list[str]) -> str:
     """Runs a command.
 

@@ -16,6 +16,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.text import slugify
 from django.utils.timezone import now
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from ... import sandboxing
@@ -33,12 +34,14 @@ from .forms import (
     FolderForm,
     GraderScriptUploadForm,
     ImageForm,
+    JPlagForm,
     MossForm,
     SubmissionCapForm,
     TextSubmissionForm,
 )
+from .jplag_viewer import viewer_asset
 from .models import Assignment, CooldownPeriod, FileAction, QuizLogMessage, SubmissionCap
-from .tasks import run_moss
+from .tasks import run_jplag, run_moss
 
 logger = logging.getLogger(__name__)
 
@@ -1202,6 +1205,71 @@ def moss_view(request, assignment_id):
             "nav_item": "Run Moss",
         },
     )
+
+
+@teacher_or_superuser_required
+def jplag_view(request, assignment_id):
+    assignment = get_object_or_404(
+        Assignment.objects.filter_editable(request.user), pk=assignment_id
+    )
+    period = request.GET.get("period")
+    if period and period != "all":
+        period = get_object_or_404(assignment.course.period_set, pk=period)
+    else:
+        period = None
+    form = JPlagForm(assignment, period)
+    if request.method == "POST":
+        form = JPlagForm(assignment, period, request.POST, request.FILES)
+        if form.is_valid():
+            result = form.save(commit=False)
+            result.assignment = assignment
+            if form.cleaned_data["base_file"]:
+                result.base_code = form.cleaned_data["base_file"].read()
+            result.save()
+            run_jplag.delay(result.pk)
+            return redirect("assignments:jplag", assignment_id=assignment_id)
+    return render(
+        request,
+        "assignments/jplag.html",
+        {
+            "form": form,
+            "past_results": assignment.jplag_results.defer("report", "base_code").order_by("-date"),
+            "course": assignment.course,
+            "folder": assignment.folder,
+            "assignment": assignment,
+            "nav_item": "Run JPlag",
+        },
+    )
+
+
+@teacher_or_superuser_required
+def jplag_report_view(request, assignment_id, result_id):
+    assignment = get_object_or_404(
+        Assignment.objects.filter_editable(request.user), pk=assignment_id
+    )
+    result = get_object_or_404(assignment.jplag_results, pk=result_id, status="Done")
+    if not result.report:
+        raise http.Http404
+    return http.FileResponse(
+        BytesIO(result.report), as_attachment=True, filename=f"jplag-{result.pk}.jplag"
+    )
+
+
+@teacher_or_superuser_required
+@never_cache
+def jplag_viewer_view(request, assignment_id, result_id, viewer_path=""):
+    assignment = get_object_or_404(
+        Assignment.objects.filter_editable(request.user), pk=assignment_id
+    )
+    result = get_object_or_404(
+        assignment.jplag_results.defer("report", "base_code"), pk=result_id, status="Done"
+    )
+    if viewer_path == "results.jplag":
+        if not result.report:
+            raise http.Http404
+        return http.HttpResponse(result.report, content_type="application/zip")
+    base_url = reverse("assignments:jplag_viewer", args=[assignment_id, result_id])
+    return viewer_asset(viewer_path, base_url)
 
 
 @teacher_or_superuser_required

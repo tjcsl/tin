@@ -269,6 +269,7 @@
     <a class="left tin-btn assignment-action" data-href="{% url 'assignments:scores_csv' assignment.id %}" target="_blank">Download scores (.csv)</a>
     <a class="left tin-btn assignment-action" data-href="{% url 'assignments:download_submissions' assignment.id %}" target="_blank">Download code (.zip)</a>
     <a class="left tin-btn assignment-action" data-href="{% url 'assignments:moss' assignment.id %}">Run Moss</a>
+    <a class="left tin-btn assignment-action" data-href="{% url 'assignments:jplag' assignment.id %}">Run JPlag</a>
     {% if assignment.venv_fully_created %}
       <p>
         This assignment uses a virtual environment to run submissions.

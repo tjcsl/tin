@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+
+{% block title %}Turn-In: {{ assignment.name }}: JPlag{% endblock %}
+
+{% block main %}
+  <h2>{{ assignment.name }}: Run JPlag</h2>
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <input type="submit" value="Run">
+  </form>
+  <h2>Past Results</h2>
+  <p>Open a completed report to view comparisons and matching code. Refresh this page to check pending runs.</p>
+  <table class="has-border">
+    <tr><th>Date</th><th>Period</th><th>Language</th><th>Status</th></tr>
+    {% for res in past_results %}
+      <tr>
+        <td>{{ res.date }}</td>
+        <td>{{ res.period|default:"All" }}</td>
+        <td>{{ res.get_language_display }}</td>
+        <td>{% if res.status == "Done" %}<a href="{% url 'assignments:jplag_viewer' assignment.id res.id %}">View report</a> · <a href="{% url 'assignments:jplag_report' assignment.id res.id %}">Download</a>{% else %}{{ res.status }}{% endif %}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="4">No JPlag results yet</td></tr>
+    {% endfor %}
+  </table>
+{% endblock %}

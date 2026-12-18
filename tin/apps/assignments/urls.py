@@ -59,6 +59,22 @@ urlpatterns = [
         views.download_submissions_view,
         name="download_submissions",
     ),
+    path("<int:assignment_id>/jplag", views.jplag_view, name="jplag"),
+    path(
+        "<int:assignment_id>/jplag/<int:result_id>/report",
+        views.jplag_report_view,
+        name="jplag_report",
+    ),
+    path(
+        "<int:assignment_id>/jplag/<int:result_id>/viewer/",
+        views.jplag_viewer_view,
+        name="jplag_viewer",
+    ),
+    path(
+        "<int:assignment_id>/jplag/<int:result_id>/viewer/<path:viewer_path>",
+        views.jplag_viewer_view,
+        name="jplag_viewer_asset",
+    ),
     path("<int:assignment_id>/moss", views.moss_view, name="moss"),
     path("<int:assignment_id>/download_log", views.download_log_view, name="download_log"),
     path("folder/<int:course_id>/<int:folder_id>", views.show_folder_view, name="show_folder"),

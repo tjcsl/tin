@@ -18,6 +18,7 @@ from pathlib import Path
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 MEDIA_ROOT = os.path.join(BASE_DIR, "media")
+JPLAG_JAR_PATH = os.environ.get("JPLAG_JAR_PATH", "/opt/jplag/jplag.jar")
 
 
 # Quick-start development settings - unsuitable for production
@@ -171,6 +172,8 @@ SOCIAL_AUTH_USER_FIELDS = [
     "is_teacher",
 ]
 
+SOCIAL_AUTH_ION_KEY = os.environ.get("CLIENT_ID", "")
+SOCIAL_AUTH_ION_SECRET = os.environ.get("SECRET", "")
 SOCIAL_AUTH_URL_NAMESPACE = "social"
 
 SOCIAL_AUTH_PIPELINE = (

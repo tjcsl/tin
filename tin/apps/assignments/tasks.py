@@ -1,11 +1,16 @@
 import logging
 import os
+import subprocess
+import tempfile
+from pathlib import Path
 
 import mosspy
 from celery import shared_task
+from django.conf import settings
+from django.utils.text import slugify
 
 from ..submissions.models import PublishedSubmission, Submission
-from .models import MossResult
+from .models import JPlagResult, MossResult
 
 logger = logging.getLogger(__name__)
 
@@ -60,3 +65,77 @@ def run_moss(moss_result_id):
         moss_result.status = "Connection refused"
     finally:
         moss_result.save()
+
+
+@shared_task
+def run_jplag(result_id):
+    result = JPlagResult.objects.get(pk=result_id)
+    assignment = result.assignment
+    students = result.period.students.all() if result.period else assignment.course.students.all()
+    result.status = "Collecting student code..."
+    result.save(update_fields=["status"])
+    try:
+        with tempfile.TemporaryDirectory(prefix="jplag-") as directory:
+            root = Path(directory)
+            submissions = root / "submissions"
+            submissions.mkdir()
+            count = 0
+            for student in students:
+                published = (
+                    PublishedSubmission.objects.filter(student=student, assignment=assignment)
+                    .order_by("-submission__date_submitted")
+                    .first()
+                )
+                submission = (
+                    published.submission
+                    if published
+                    else Submission.objects.filter(student=student, assignment=assignment)
+                    .order_by("-date_submitted")
+                    .first()
+                )
+                if submission is None or not submission.file:
+                    continue
+                folder = submissions / f"{slugify(student.username)}-{student.pk}"
+                folder.mkdir()
+                (folder / f"submission.{result.extension}").write_bytes(
+                    Path(submission.backup_file_path).read_bytes()
+                )
+                count += 1
+            if count < 2:
+                result.status = "At least two submissions are required."
+                result.save(update_fields=["status"])
+                return
+            report = root / "report.jplag"
+            command = [
+                "java",
+                "-jar",
+                settings.JPLAG_JAR_PATH,
+                "--mode",
+                "RUN",
+                "-l",
+                result.language,
+                "-r",
+                str(report),
+            ]
+            if result.base_code is not None:
+                base = root / "base"
+                base.mkdir()
+                (base / f"base.{result.extension}").write_bytes(result.base_code)
+                command.extend(["--base-code", str(base)])
+            command.append(str(submissions))
+            result.status = "Comparing submissions..."
+            result.save(update_fields=["status"])
+            subprocess.run(
+                command,
+                check=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                timeout=600,
+            )
+            result.report = report.read_bytes()
+            result.status = "Done"
+    except (OSError, subprocess.SubprocessError) as error:
+        logger.exception("JPlag run %s failed: %s", result_id, getattr(error, "stdout", ""))
+        result.status = "JPlag failed. See worker logs for details."
+    result.save(update_fields=["status", "report"])
