@@ -17,5 +17,5 @@ docs/source/reference/
 
 # from prettier
 node_modules/
-
+.env
 celerybeat-schedule

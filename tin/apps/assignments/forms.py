@@ -8,7 +8,7 @@ from django.core.exceptions import ValidationError
 from django.db.models import Q
 
 from ..submissions.models import Submission
-from .models import Assignment, FileAction, Folder, Language, MossResult, SubmissionCap
+from .models import Assignment, FileAction, Folder, JPlagResult, Language, MossResult, SubmissionCap
 
 logger = getLogger(__name__)
 
@@ -273,6 +273,25 @@ class MossForm(forms.ModelForm):
             "period": "Leave blank to run Moss on all students in the course.",
             "base_file": "The assignment's shell code (optional).",
         }
+
+
+class JPlagForm(forms.ModelForm):
+    base_file = forms.FileField(
+        required=False, help_text="Optional starter code to exclude from matches."
+    )
+
+    def __init__(self, assignment, period, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["period"].queryset = assignment.course.period_set.all()
+        self.fields["period"].initial = period
+        self.fields["language"].initial = (
+            "java" if assignment.filename.endswith(".java") else "python3"
+        )
+
+    class Meta:
+        model = JPlagResult
+        fields = ["period", "language"]
+        help_texts = {"period": "Leave blank to compare all students in the course."}
 
 
 class FolderForm(forms.ModelForm):
